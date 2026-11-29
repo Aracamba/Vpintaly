@@ -18,6 +18,7 @@ import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.WindowManager;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.widget.Button;
@@ -62,6 +63,7 @@ import org.json.JSONObject;
 import java.io.BufferedReader;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
@@ -104,17 +106,21 @@ public class MainActivity extends AppCompatActivity {
 
     private static final String KEY_VPN_CLIENT = "vpn_client";
     private static final String KEY_AMNEZIA_ENABLED = "amnezia_enabled";
-    //private static final String KEY_BYPASS_ENABLED = "bypass_enabled";
+    private static final String KEY_BYPASS_ENABLED = "bypass_enabled";
     private static final String KEY_AMNEZIA_DEVICE = "amnezia_device";
 
     private EditText amneziaDeviceInput;
     private static final String PREFS_NAME = "vpintaly_settings";
     private static final String KEY_GOOGLE_CONNECTED = "google_connected";
     private static final String KEY_CONFIGS_JSON = "saved_vpn_configs";
+    private static final String KEY_STATUS_URL = "saved_status_url";
+    private static final String KEY_SUPPORT_URL = "saved_support_url";
+    private static final String KEY_STATUS_JSON = "saved_status";
+    private static final String KEY_SUPPORT_JSON = "saved_support";
     private static final String KEY_DEVICE_CONFIGS_JSON = "saved_device_configs";
     private static final String KEY_CONFIG_STATUSES = "saved_config_statuses";
     private static final String KEY_CONFIGS_SENT_PREFIX = "sent_vpn_configs_";
-    private static final String DOCS_SCOPE = "https://www.googleapis.com/auth/documents.readonly";
+    private static final String DOCS_SCOPE = "https://www.googleapis.com/auth/documents";
 
 
     @Override
@@ -154,6 +160,9 @@ public class MainActivity extends AppCompatActivity {
 
         setContentView(R.layout.activity_main);
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
+        getWindow().setSoftInputMode(
+                WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+        );
 
         WindowInsetsControllerCompat controller =
                 new WindowInsetsControllerCompat(
@@ -258,26 +267,17 @@ public class MainActivity extends AppCompatActivity {
         heading.setTypeface(null, Typeface.BOLD);
         layout.addView(heading);
 
-        TextView subtitle1 = new TextView(this);
-        subtitle1.setText("");
-        subtitle1.setTextColor(getColor(R.color.vp_text_secondary));
-        subtitle1.setTextSize(8);
-        subtitle1.setPadding(0, dp(6), 0, dp(8));
-        layout.addView(subtitle1);
-
-        TextView subtitle = new TextView(this);
-        subtitle.setText("");
-        subtitle.setTextColor(getColor(R.color.vp_text_secondary));
-        subtitle.setTextSize(8);
-        subtitle.setPadding(0, dp(10), 0, dp(8));
-        layout.addView(subtitle);
-
         TextView sectionLabel = new TextView(this);
         sectionLabel.setText("ССЫЛКА НА GOOGLE DOCS");
         sectionLabel.setTextColor(getColor(R.color.vp_text));
         sectionLabel.setTextSize(13);
         sectionLabel.setTypeface(null, Typeface.BOLD);
-        layout.addView(sectionLabel);
+        LinearLayout.LayoutParams sectionLabelParams =
+                new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT);
+        sectionLabelParams.topMargin = dp(28);
+        layout.addView(sectionLabel, sectionLabelParams);
 
         documentUrlInput = new EditText(this);
         documentUrlInput.setSingleLine(true);
@@ -379,11 +379,50 @@ public class MainActivity extends AppCompatActivity {
         layout.setPadding(dp(16), dp(20), dp(16), dp(24));
         scrollView.addView(layout);
 
+        TextView infHeading = new TextView(this);
+        infHeading.setText("Статус конфигураций");
+        infHeading.setTextColor(getColor(R.color.vp_text_secondary));
+        infHeading.setTextSize(14);
+        infHeading.setTypeface(null, Typeface.BOLD);
+        LinearLayout.LayoutParams infHeadingParams =
+                new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT);
+        layout.addView(infHeading, infHeadingParams);
+
+        TextView InfTitle = new TextView(this);
+        InfTitle.setText(preferences.getString(KEY_STATUS_JSON, "Информация отсутствует"));
+        InfTitle.setTextColor(getColor(R.color.vp_text_secondary));
+        InfTitle.setTextSize(13);
+        InfTitle.setPadding(dp(14), dp(14), dp(14), dp(14));
+        InfTitle.setBackground(makeBackground(getColor(R.color.vp_surface), getColor(R.color.vp_border), 12));
+        layout.addView(InfTitle);
+        CollectGoogleContent(KEY_STATUS_JSON, KEY_STATUS_URL, InfTitle);
+
+        Button checkInf = new Button(this);
+        checkInf.setText("проверить статус");
+        checkInf.setTextSize(13);
+        checkInf.setAllCaps(false);
+        checkInf.setTextColor(getColor(R.color.vp_text));
+        checkInf.setBackground(makeBackground(
+                getColor(R.color.vp_selected),
+                getColor(R.color.vp_border),
+                12));
+        checkInf.setPadding(dp(2), dp(2), dp(2), dp(3));
+        LinearLayout.LayoutParams checkpar =
+                new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        dp(30));
+        checkpar.topMargin = dp(3);
+        layout.addView(checkInf, checkpar);
+        checkInf.setOnClickListener(v -> CollectGoogleContent(KEY_STATUS_JSON, KEY_STATUS_URL, InfTitle));
+
         TextView subtitle = new TextView(this);
         subtitle.setText(
                 "Сохранённые конфигурации из Google Docs");
         subtitle.setTextColor(getColor(R.color.vp_text_secondary));
-        subtitle.setTextSize(14);
+        subtitle.setTextSize(17);
+        subtitle.setTypeface(null, Typeface.BOLD);
         subtitle.setPadding(0, dp(6), 0, dp(16));
         layout.addView(subtitle);
 
@@ -420,14 +459,6 @@ public class MainActivity extends AppCompatActivity {
         List<String> configs = loadSavedConfigs();
         String deviceJson = preferences.getString(
                 KEY_DEVICE_CONFIGS_JSON, "{}");
-
-        org.json.JSONObject deviceConfigs;
-
-        try {
-            deviceConfigs = new JSONObject(deviceJson);
-        } catch (JSONException e) {
-            deviceConfigs = new JSONObject();
-        }
 
         if (configs.isEmpty()) {
             TextView empty = new TextView(this);
@@ -617,17 +648,15 @@ public class MainActivity extends AppCompatActivity {
     private List<String> loadUnsentV2Configs() {
         List<String> unsent = new ArrayList<>();
 
-        //boolean bypassEnabled = preferences.getBoolean(
-        //        KEY_BYPASS_ENABLED, false);
+        boolean bypassEnabled = preferences.getBoolean(
+                KEY_BYPASS_ENABLED, false);
 
         Set<String> sent = getSentConfigs(
                 getSelectedVpnClient()
         );
 
         for (String config : loadV2Configs()) {
-            if (!sent.contains(config)
-                    //|| bypassEnabled
-            ) {
+            if (!sent.contains(config) || bypassEnabled) {
                 unsent.add(config);
             }
         }
@@ -639,8 +668,8 @@ public class MainActivity extends AppCompatActivity {
 
         List<String> result = new ArrayList<>();
 
-        //boolean bypassEnabled = preferences.getBoolean(
-        //        KEY_BYPASS_ENABLED, false);
+        boolean bypassEnabled = preferences.getBoolean(
+                KEY_BYPASS_ENABLED, false);
 
         String config = loadAmneziaConfig(deviceNumber);
 
@@ -650,9 +679,7 @@ public class MainActivity extends AppCompatActivity {
 
         Set<String> sent = getSentConfigs("AmneziaVPN");
 
-        if (!sent.contains(config)
-                //|| bypassEnabled
-        ) {
+        if (!sent.contains(config) || bypassEnabled) {
             result.add(config);
         }
 
@@ -783,18 +810,6 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    private void saveConfigs(List<String> configs) {
-        JSONArray array = new JSONArray();
-
-        for (String config : configs) {
-            array.put(config);
-        }
-
-        preferences.edit()
-                .putString(KEY_CONFIGS_JSON, array.toString())
-                .apply();
-    }
-
     private void updateHomeLog(TextView target) {
         int count = Math.min(5, logEntries.size());
 
@@ -815,6 +830,7 @@ public class MainActivity extends AppCompatActivity {
 
         target.setText(text.toString());
     }
+    private void update(TextView target, String text){target.setText(text);}
 
     private void addLog(String level, String message) {
         String time = new SimpleDateFormat(
@@ -872,7 +888,6 @@ public class MainActivity extends AppCompatActivity {
     private void showSupport(){
         toolbarTitle.setText("Поддержка");
         contentFrame.removeAllViews();
-
         ScrollView scrollView =
                 new ScrollView(this);
         scrollView.setFillViewport(true);
@@ -882,24 +897,7 @@ public class MainActivity extends AppCompatActivity {
                 new LinearLayout(this);
         layout.setOrientation(LinearLayout.VERTICAL);
         layout.setPadding(dp(20), dp(24), dp(20), dp(28));
-
         scrollView.addView(layout);
-
-        TextView heading = new TextView(this);
-        heading.setText("Поддержка Vpintaly");
-        heading.setTextColor(getColor(R.color.vp_text));
-        heading.setTextSize(25);
-        heading.setTypeface(null, Typeface.BOLD);
-        layout.addView(heading);
-
-        TextView description = new TextView(this);
-        description.setText(
-                "Если нужна помощь или возник вопрос по приложению, " +
-                        "открой документ поддержки по ссылке ниже.");
-        description.setTextColor(getColor(R.color.vp_text_secondary));
-        description.setTextSize(15);
-        description.setPadding(0, dp(10), 0, dp(24));
-        layout.addView(description);
 
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
@@ -907,48 +905,90 @@ public class MainActivity extends AppCompatActivity {
         card.setBackground(makeBackground(
                 getColor(R.color.vp_surface),
                 getColor(R.color.vp_border),
-                12));
-
-        TextView linkTitle = new TextView(this);
-        linkTitle.setText("Документ поддержки");
-        linkTitle.setTextColor(getColor(R.color.vp_text));
-        linkTitle.setTextSize(18);
-        linkTitle.setTypeface(null, Typeface.BOLD);
-        card.addView(linkTitle);
-
-        TextView link = new TextView(this);
-        link.setText("Открыть документ →");
-        link.setTextColor(getColor(R.color.vp_accent));
-        link.setTextSize(16);
-        link.setPadding(0, dp(12), 0, 0);
-        link.setPaintFlags(Paint.UNDERLINE_TEXT_FLAG);
-
-        String documentUrl = preferences.getString("saved_document_url", "");
-
-        if (documentUrl != null &&
-                documentUrl.trim().startsWith("https://docs.google.com/document/d/")) {
-            link.setOnClickListener(v -> {
-                try {
-                    Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(documentUrl.trim()));
-                    startActivity(intent);
-                } catch (ActivityNotFoundException e) {
-                    Toast.makeText(
-                            this,
-                            "Не удалось открыть документ, возможно введена нерабочая ссылка",
-                            Toast.LENGTH_LONG).show();
-                }
-            });
-        } else {
-            link.setText("Сначала укажи ссылку на главной странице");
-            link.setTextColor(getColor(R.color.vp_text_secondary));
-        }
-
-        card.addView(link);
+                1));
 
         LinearLayout.LayoutParams cardParams = new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.WRAP_CONTENT);
+                (int) (getResources().getDisplayMetrics().heightPixels * 0.62f));
         layout.addView(card, cardParams);
+
+        Button uptButton = new Button(this);
+        uptButton.setText("♻");
+        uptButton.setTextColor(getColor(R.color.vp_text));
+        uptButton.setTextSize(13);
+        uptButton.setAllCaps(false);
+        uptButton.setPadding(dp(1), dp(1), dp(1), dp(2));
+        LinearLayout.LayoutParams uptButtonParams =
+                new LinearLayout.LayoutParams(
+                        dp(21),
+                        dp(25));
+        uptButtonParams.topMargin = dp(-5);
+        card.addView(uptButton, uptButtonParams);
+
+        ScrollView scrollViewText =
+                new ScrollView(this);
+        scrollViewText.setFillViewport(true);
+        scrollViewText.setBackgroundColor(getColor(R.color.vp_surface));
+
+        card.addView(scrollViewText);
+
+        TextView supTalk = new TextView(this);
+        supTalk.setText(preferences.getString(KEY_SUPPORT_JSON, "Информация отсутствует"));
+        supTalk.setTextColor(getColor(R.color.vp_text));
+        supTalk.setTextSize(13);
+        scrollViewText.addView(supTalk);
+        CollectGoogleContent(KEY_SUPPORT_JSON, KEY_SUPPORT_URL, supTalk);
+
+
+        EditText sendText = new EditText(this);
+        sendText.setSingleLine(false);
+        sendText.setTextSize(15);
+        sendText.setTextColor(getColor(R.color.vp_text));
+        sendText.setHintTextColor(getColor(R.color.vp_text_secondary));
+        sendText.setHint("Сообщение...");
+        sendText.setInputType(InputType.TYPE_CLASS_TEXT);
+        sendText.setPadding(dp(14), dp(14), dp(14), dp(14));
+        sendText.setBackground(makeBackground(
+                getColor(R.color.vp_surface),
+                getColor(R.color.vp_border),
+                12));
+        sendText.setMaxHeight(dp(120));
+        sendText.setFocusableInTouchMode(true);
+
+        LinearLayout.LayoutParams sendParams =
+                new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT);
+        sendParams.topMargin = dp(10);
+        layout.addView(sendText, sendParams);
+
+        Button sendButton = new Button(this);
+        sendButton.setText("Отправить");
+        sendButton.setTextColor(getColor(R.color.vp_text));
+        sendButton.setTextSize(13);
+        sendButton.setAllCaps(false);
+        sendButton.setBackground(makeBackground(
+                getColor(R.color.vp_selected),
+                getColor(R.color.vp_border),
+                12));
+        sendButton.setPadding(dp(2), dp(2), dp(2), dp(3));
+        LinearLayout.LayoutParams sendButtonParams =
+                new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        dp(30));
+        sendButtonParams.topMargin = dp(10);
+        layout.addView(sendButton, sendButtonParams);
+
+        uptButton.setOnClickListener(v -> CollectGoogleContent(KEY_SUPPORT_JSON, KEY_SUPPORT_URL, supTalk));
+
+        sendButton.setOnClickListener(v -> {
+            if(sendText.getText().toString().isEmpty()){
+                Toast.makeText(this, "Сначала введите сообщение", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            sendToGoogle(sendText.getText().toString().trim(), supTalk);
+            sendText.setText("");
+        });
 
         contentFrame.addView(scrollView,
                 new FrameLayout.LayoutParams(
@@ -1027,28 +1067,28 @@ public class MainActivity extends AppCompatActivity {
                         ViewGroup.LayoutParams.WRAP_CONTENT);
         layout.addView(card, cardParams);
 
-        //CheckBox bypassCheckBox = new CheckBox(this);
-        //bypassCheckBox.setText("Принудительная передача конфигураций");
-        //bypassCheckBox.setTextColor(getColor(R.color.vp_text));
+        CheckBox bypassCheckBox = new CheckBox(this);
+        bypassCheckBox.setText("Принудительная передача конфигураций");
+        bypassCheckBox.setTextColor(getColor(R.color.vp_text));
 
-        //boolean bypassEnabled = preferences.getBoolean(KEY_BYPASS_ENABLED, false);
-        //bypassCheckBox.setChecked(bypassEnabled);
-        //layout.addView(bypassCheckBox);
+        boolean bypassEnabled = preferences.getBoolean(KEY_BYPASS_ENABLED, false);
+        bypassCheckBox.setChecked(bypassEnabled);
+        layout.addView(bypassCheckBox);
 
-        //bypassCheckBox.setOnCheckedChangeListener((button, checked) -> {
-        //    preferences.edit()
-        //            .putBoolean(KEY_BYPASS_ENABLED, checked)
-        //            .apply();
-        //    if (checked) {
-        //        Toast.makeText(this, "Эта функция отключает автопроверку статуса конфигов", Toast.LENGTH_SHORT).show();
-        //        Toast.makeText(this, "Ручная проверка доступна только после передачи конфигураций", Toast.LENGTH_SHORT).show();
-        //        Toast.makeText(this, "Если вам это не требуется - отключите данную функцию", Toast.LENGTH_SHORT).show();
-        //    }
-        //});
+        bypassCheckBox.setOnCheckedChangeListener((button, checked) -> {
+            preferences.edit()
+                    .putBoolean(KEY_BYPASS_ENABLED, checked)
+                    .apply();
+            if (checked) {
+                Toast.makeText(this, "Эта функция отключает автопроверку статуса конфигов", Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, "Ручная проверка доступна только после передачи конфигураций", Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, "Чтобы вернуть всё обратно - отключите данную функцию", Toast.LENGTH_SHORT).show();
+            }
+        });
 
         // Настройки VPN-клиента
         TextView vpnHeading = new TextView(this);
-        vpnHeading.setText("\nVPN-клиент");
+        vpnHeading.setText("VPN-клиент");
         vpnHeading.setTextColor(getColor(R.color.vp_text));
         vpnHeading.setTextSize(18);
         vpnHeading.setTypeface(null, Typeface.BOLD);
@@ -1416,19 +1456,12 @@ public class MainActivity extends AppCompatActivity {
 
                 Map<String, String> deviceConfigs = extractDeviceConfigs(text.toString());
 
-// Сохраняем прежнюю синхронизацию общего списка
-                List<String> links = extractLinks(text.toString());
-                saveConfigs(links);
+                runOnUiThread(() ->
+                        extractUrlConfigs(text.toString()));
 
 // Сравниваем конфигурации отдельно по номерам устройств
                 runOnUiThread(() ->
                         compareAndSaveDeviceConfigs(deviceConfigs, true));
-
-                runOnUiThread(() -> {
-                        addLog("INFO",
-                                        "Документ загружен. Найдено конфигураций: "
-                                                + links.size());
-                    });
 
             } catch (Exception e) {
                 runOnUiThread(() -> {
@@ -1444,6 +1477,265 @@ public class MainActivity extends AppCompatActivity {
         });
     }
 
+    private void sendToGoogle(String text, TextView target){
+        String urls = preferences.getString(KEY_SUPPORT_URL, "");
+        if (urls.isEmpty()) {
+            Toast.makeText(
+                    this,
+                    "Информация отсутствует",
+                    Toast.LENGTH_LONG).show();
+            return;
+        }
+
+        Uri uri = Uri.parse(urls);
+        String host = uri.getHost();
+        String path = uri.getPath();
+
+        boolean valid =
+                "https".equalsIgnoreCase(uri.getScheme())
+                        && host != null
+                        && host.equalsIgnoreCase("docs.google.com")
+                        && path != null
+                        && path.startsWith("/document/d/");
+
+        if(!valid) {
+            addLog("WARNING", "Ссылка Google Docs имеет неверный формат.");
+        }
+        String[] parts = path.split("/");
+        if (parts.length < 4 || parts[3].isEmpty()) {
+            addLog("WARNING", "Не удалось определить ID документа.");
+            return;
+        }
+        String documentId = parts[3];
+        executor.execute(() -> {
+            HttpURLConnection connection = null;
+
+            try {
+                URL url = new URL(
+                        "https://docs.googleapis.com/v1/documents/"
+                                + Uri.encode(documentId) + ":batchUpdate"
+                );
+
+                connection = (HttpURLConnection) url.openConnection();
+                connection.setRequestMethod("POST");
+                connection.setConnectTimeout(15000);
+                connection.setReadTimeout(15000);
+                connection.setRequestProperty(
+                        "Authorization",
+                        "Bearer " + googleAccessToken
+                );
+
+                connection.setRequestProperty(
+                        "Content-Type",
+                        "application/json; charset=UTF-8"
+                );
+
+                connection.setRequestProperty(
+                        "Accept",
+                        "application/json"
+                );
+
+                JSONObject requestBody = new JSONObject();
+
+                JSONArray requests = new JSONArray();
+
+                JSONObject insertText = new JSONObject();
+                String time = new SimpleDateFormat(
+                        "HH:mm:ss",
+                        Locale.getDefault()
+                ).format(new Date());
+
+                insertText.put("text", "\n" + time + " [Вы] " + text);
+
+                insertText.put("endOfSegmentLocation", new JSONObject());
+
+                JSONObject request = new JSONObject();
+                request.put("insertText", insertText);
+
+                requests.put(request);
+                requestBody.put("requests", requests);
+
+                try (OutputStream os = connection.getOutputStream()) {
+                    os.write(requestBody.toString().getBytes(
+                            StandardCharsets.UTF_8
+                    ));
+                }
+
+                int status = connection.getResponseCode();
+
+                InputStream stream = status >= 200 && status < 300
+                        ? connection.getInputStream()
+                        : connection.getErrorStream();
+
+                StringBuilder response = new StringBuilder();
+
+                if (stream != null) {
+                    try (BufferedReader reader =
+                                 new BufferedReader(
+                                         new InputStreamReader(
+                                                 stream,
+                                                 StandardCharsets.UTF_8))) {
+                        String line;
+                        while ((line = reader.readLine()) != null) {
+                            response.append(line);
+                        }
+                    }
+                }
+
+                if (status < 200 || status >= 300) {
+
+                    runOnUiThread(() -> {
+                        addLog("ERROR",
+                                "Google Docs API вернул HTTP "
+                                        + status + ".");
+
+                        if (status == 401 || googleAccessToken == null || googleAccessToken.isEmpty()) {
+                            connectGoogle(text, target);
+                            Toast.makeText(this, "Ожидание подключения Google" , Toast.LENGTH_SHORT).show();
+
+                        } else if (status == 403) {
+                            addLog("WARNING",
+                                    "Нет доступа к документу или API не включён.");
+                        } else if (status == 404) {
+                            addLog("WARNING",
+                                    "Документ не найден или недоступен.");
+                        }
+                    });
+                    return;
+                }
+
+                runOnUiThread(() -> CollectGoogleContent(KEY_SUPPORT_JSON, KEY_SUPPORT_URL, target));
+
+
+            } catch (Exception e) {
+                runOnUiThread(() -> {
+                    addLog("ERROR",
+                            "Ошибка отправки в Google Docs: "
+                                    + e.getMessage());
+                });
+            } finally {
+                if (connection != null) {
+                    connection.disconnect();
+                }
+            }
+        });
+    }
+
+    private void CollectGoogleContent(String text, String urll, TextView target) {
+        String urls = preferences.getString(urll, "");
+        if (urls.isEmpty()) {
+            Toast.makeText(
+                    this,
+                    "Информация отсутствует",
+                    Toast.LENGTH_LONG).show();
+            return;
+        }
+
+        Uri uri = Uri.parse(urls);
+        String host = uri.getHost();
+        String path = uri.getPath();
+
+        boolean valid =
+                "https".equalsIgnoreCase(uri.getScheme())
+                        && host != null
+                        && host.equalsIgnoreCase("docs.google.com")
+                        && path != null
+                        && path.startsWith("/document/d/");
+
+        if(!valid) {
+            addLog("WARNING", "Ссылка Google Docs имеет неверный формат.");
+        }
+        String[] parts = path.split("/");
+        if (parts.length < 4 || parts[3].isEmpty()) {
+            addLog("WARNING", "Не удалось определить ID документа.");
+            return;
+        }
+        String documentId = parts[3];
+        executor.execute(() -> {
+            HttpURLConnection connection = null;
+
+            try {
+                URL url = new URL(
+                        "https://docs.googleapis.com/v1/documents/"
+                                + Uri.encode(documentId)
+                );
+
+                connection = (HttpURLConnection) url.openConnection();
+                connection.setRequestMethod("GET");
+                connection.setConnectTimeout(15000);
+                connection.setReadTimeout(15000);
+                connection.setRequestProperty(
+                        "Authorization",
+                        "Bearer " + googleAccessToken
+                );
+                connection.setRequestProperty(
+                        "Accept",
+                        "application/json"
+                );
+
+                int status = connection.getResponseCode();
+
+                InputStream stream = status >= 200 && status < 300
+                        ? connection.getInputStream()
+                        : connection.getErrorStream();
+
+                StringBuilder response = new StringBuilder();
+
+                if (stream != null) {
+                    try (BufferedReader reader =
+                                 new BufferedReader(
+                                         new InputStreamReader(
+                                                 stream,
+                                                 StandardCharsets.UTF_8))) {
+                        String line;
+                        while ((line = reader.readLine()) != null) {
+                            response.append(line);
+                        }
+                    }
+                }
+
+                if (status < 200 || status >= 300) {
+
+                    runOnUiThread(() -> {
+                        addLog("ERROR",
+                                "Google Docs API вернул HTTP "
+                                        + status + ".");
+
+                        if (status == 401 || googleAccessToken == null || googleAccessToken.isEmpty()) {
+                            connectGoogle(text, urll, target);
+                            Toast.makeText(this, "Ожидание подключения Google" , Toast.LENGTH_SHORT).show();
+
+                        } else if (status == 403) {
+                            addLog("WARNING",
+                                    "Нет доступа к документу или API не включён.");
+                        } else if (status == 404) {
+                            addLog("WARNING",
+                                    "Документ не найден или недоступен.");
+                        }
+                    });
+                    return;
+                }
+
+                JSONObject document = new JSONObject(response.toString());
+                StringBuilder textt = new StringBuilder();
+                collectDocumentContent(document, textt);
+                runOnUiThread(() -> preferences.edit().putString(text, textt.toString().replaceAll("\\n+$", "")).apply());
+                runOnUiThread(() -> update(target, preferences.getString(text, "Информация Отсутствует")));
+
+
+            } catch (Exception e) {
+                runOnUiThread(() -> {
+                    addLog("ERROR",
+                            "Ошибка чтения Google Docs: "
+                                    + e.getMessage());
+                });
+            } finally {
+                if (connection != null) {
+                    connection.disconnect();
+                }
+            }
+        });
+    }
     private void collectDocumentContent(
             Object node,
             StringBuilder output
@@ -1513,8 +1805,66 @@ public class MainActivity extends AppCompatActivity {
                                                 .getIntentSender()).build();
 
                         authorizationLauncher.launch(senderRequest);
+                        validateDocumentUrl();
                     } else {
                         handleAuthorizationSuccess(result);
+                        validateDocumentUrl();
+                    }
+                })
+                .addOnFailureListener(error ->
+                        addLog("ERROR",
+                                "Ошибка подключения Google: "
+                                        + error.getMessage()));
+    }
+    private void connectGoogle(String text, String url, TextView target) {
+        addLog("INFO", "Начато подключение Google.");
+
+        AuthorizationRequest request =
+                AuthorizationRequest.builder()
+                        .setRequestedScopes(Arrays.asList(new Scope(DOCS_SCOPE))).build();
+
+        Identity.getAuthorizationClient(this)
+                .authorize(request)
+                .addOnSuccessListener(result -> {
+                    if (result.hasResolution()) {
+                        IntentSenderRequest senderRequest =
+                                new IntentSenderRequest.Builder(
+                                        result.getPendingIntent()
+                                                .getIntentSender()).build();
+
+                        authorizationLauncher.launch(senderRequest);
+                        CollectGoogleContent(text, url, target);
+                    } else {
+                        handleAuthorizationSuccess(result);
+                        CollectGoogleContent(text, url, target);
+                    }
+                })
+                .addOnFailureListener(error ->
+                        addLog("ERROR",
+                                "Ошибка подключения Google: "
+                                        + error.getMessage()));
+    }
+    private void connectGoogle(String text, TextView target) {
+        addLog("INFO", "Начато подключение Google.");
+
+        AuthorizationRequest request =
+                AuthorizationRequest.builder()
+                        .setRequestedScopes(Arrays.asList(new Scope(DOCS_SCOPE))).build();
+
+        Identity.getAuthorizationClient(this)
+                .authorize(request)
+                .addOnSuccessListener(result -> {
+                    if (result.hasResolution()) {
+                        IntentSenderRequest senderRequest =
+                                new IntentSenderRequest.Builder(
+                                        result.getPendingIntent()
+                                                .getIntentSender()).build();
+
+                        authorizationLauncher.launch(senderRequest);
+                        sendToGoogle(text, target);
+                    } else {
+                        handleAuthorizationSuccess(result);
+                        sendToGoogle(text, target);
                     }
                 })
                 .addOnFailureListener(error ->
@@ -1538,7 +1888,6 @@ public class MainActivity extends AppCompatActivity {
                 .apply();
 
         addLog("INFO", "Google подключён, токен получен.");
-        validateDocumentUrl();
     }
 
     private boolean isGoogleConnected() {
@@ -1600,6 +1949,46 @@ public class MainActivity extends AppCompatActivity {
 
         return devices;
     }
+
+    private List<String> extractUrl(String text) {
+        LinkedHashSet<String> links =
+                new LinkedHashSet<>();
+
+        Pattern pattern = Pattern.compile(
+                "(?i)(?:https)://[^\\s<>\"']+");
+
+        Matcher matcher = pattern.matcher(text);
+
+        while (matcher.find()) {
+            String link = matcher.group().trim();
+
+            if (!link.isEmpty()) {
+                links.add(link);
+            }
+        }
+
+        return new ArrayList<>(links);
+    }
+    private void extractUrlConfigs(String text) {
+
+        Pattern patternInf = Pattern.compile("(?m)^информация:\\s*(.*)$");
+        Pattern pattern = Pattern.compile("(?m)^поддержка:\\s*(.*)$");
+
+        Matcher matcherInf = patternInf.matcher(text);
+        Matcher matcherSup = pattern.matcher(text);
+
+        while (matcherInf.find()) {
+            String block = matcherInf.group(1);
+            List<String> links = extractUrl(block);
+            preferences.edit().putString(KEY_STATUS_URL, links.get(0)).apply();
+        }
+        while (matcherSup.find()) {
+            String block = matcherSup.group(1);
+            List<String> links = extractUrl(block);
+            preferences.edit().putString(KEY_SUPPORT_URL, links.get(0)).apply();
+        }
+    }
+
     private void compareAndSaveDeviceConfigs(Map<String, String> newDevices, boolean send) {
 
         String savedJson = preferences.getString(
@@ -1737,16 +2126,16 @@ public class MainActivity extends AppCompatActivity {
                 } catch (Exception e) {
                 }
                 if (!latest.equals(versionName)) {
-                    runOnUiThread(() -> update(latest));
+                    runOnUiThread(() -> updateApp(latest));
                 }
 
             } catch (Exception e) {
-                runOnUiThread(() -> addLog("ERROR", "Ошибка получения последней версии приложения: "));
+                runOnUiThread(() -> addLog("ERROR", " Ошибка получения последней версии приложения:" + e));
             }
         });
     }
 
-    private void update(String latest){
+    private void updateApp(String latest){
         AlertDialog.Builder bilder = new AlertDialog.Builder(this)
                 .setTitle("Обнаружена новая версия Vpintaly("+ latest + ")")
                 .setMessage("Обновить Vpintaly?")
