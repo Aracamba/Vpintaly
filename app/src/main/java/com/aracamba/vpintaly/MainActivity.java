@@ -415,7 +415,10 @@ public class MainActivity extends AppCompatActivity {
                         dp(30));
         checkpar.topMargin = dp(3);
         layout.addView(checkInf, checkpar);
-        checkInf.setOnClickListener(v -> CollectGoogleContent(KEY_STATUS_JSON, KEY_STATUS_URL, InfTitle));
+        checkInf.setOnClickListener(v -> {
+            InfTitle.setText("");
+            CollectGoogleContent(KEY_STATUS_JSON, KEY_STATUS_URL, InfTitle);
+        });
 
         TextView subtitle = new TextView(this);
         subtitle.setText(
@@ -933,12 +936,11 @@ public class MainActivity extends AppCompatActivity {
         card.addView(scrollViewText);
 
         TextView supTalk = new TextView(this);
-        supTalk.setText(preferences.getString(KEY_SUPPORT_JSON, "Информация отсутствует"));
+        supTalk.setText(preferences.getString(KEY_SUPPORT_JSON, "Поддержка отсутствует"));
         supTalk.setTextColor(getColor(R.color.vp_text));
         supTalk.setTextSize(13);
         scrollViewText.addView(supTalk);
         CollectGoogleContent(KEY_SUPPORT_JSON, KEY_SUPPORT_URL, supTalk);
-
 
         EditText sendText = new EditText(this);
         sendText.setSingleLine(false);
