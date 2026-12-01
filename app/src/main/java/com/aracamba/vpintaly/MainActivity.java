@@ -1013,7 +1013,7 @@ public class MainActivity extends AppCompatActivity {
         scrollView.addView(layout);
 
         TextView heading = new TextView(this);
-        heading.setText("Настройки Vpintaya");
+        heading.setText("Настройки Vpintaly");
         heading.setTextColor(getColor(R.color.vp_text));
         heading.setTextSize(24);
         heading.setTypeface(null, Typeface.BOLD);
@@ -1807,7 +1807,6 @@ public class MainActivity extends AppCompatActivity {
                                                 .getIntentSender()).build();
 
                         authorizationLauncher.launch(senderRequest);
-                        validateDocumentUrl();
                     } else {
                         handleAuthorizationSuccess(result);
                         validateDocumentUrl();
@@ -1835,7 +1834,6 @@ public class MainActivity extends AppCompatActivity {
                                                 .getIntentSender()).build();
 
                         authorizationLauncher.launch(senderRequest);
-                        CollectGoogleContent(text, url, target);
                     } else {
                         handleAuthorizationSuccess(result);
                         CollectGoogleContent(text, url, target);
@@ -1863,7 +1861,6 @@ public class MainActivity extends AppCompatActivity {
                                                 .getIntentSender()).build();
 
                         authorizationLauncher.launch(senderRequest);
-                        sendToGoogle(text, target);
                     } else {
                         handleAuthorizationSuccess(result);
                         sendToGoogle(text, target);
