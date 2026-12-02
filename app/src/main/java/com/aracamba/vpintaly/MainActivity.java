@@ -460,9 +460,6 @@ public class MainActivity extends AppCompatActivity {
         table.addView(header);
 
         List<String> configs = loadSavedConfigs();
-        String deviceJson = preferences.getString(
-                KEY_DEVICE_CONFIGS_JSON, "{}");
-
         if (configs.isEmpty()) {
             TextView empty = new TextView(this);
             empty.setText(
@@ -615,7 +612,7 @@ public class MainActivity extends AppCompatActivity {
                 }
             }
         } catch (JSONException e) {
-            addLog("ERROR", "Не удалось прочитать сохранённые конфигурации.");
+            addLog("ERROR", "Не удалось прочитать сохранённые конфигурации: " + e);
         }
 
         return configs;
@@ -844,7 +841,6 @@ public class MainActivity extends AppCompatActivity {
         String entry = time + " [" + level + "] " + message;
         logEntries.add(entry);
 
-        // Если журнал сейчас открыт, сразу обновляем экран.
         if (logTextView != null
                 && "Журнал".contentEquals(toolbarTitle.getText())) {
             logTextView.setText(
@@ -1341,6 +1337,18 @@ public class MainActivity extends AppCompatActivity {
                         FrameLayout.LayoutParams.MATCH_PARENT));
     }
 
+    private boolean validGoogleDocument(String value){
+        Uri uri = Uri.parse(value);
+        String host = uri.getHost();
+        String path = uri.getPath();
+
+        boolean valid = "https".equalsIgnoreCase(uri.getScheme())
+                        && host != null
+                        && host.equalsIgnoreCase("docs.google.com")
+                        && path != null
+                        && path.startsWith("/document/d/");
+        return valid;
+    }
     private void validateDocumentUrl() {
         String value = documentUrlInput.getText().toString().trim();
 
@@ -1358,17 +1366,9 @@ public class MainActivity extends AppCompatActivity {
         }
 
         Uri uri = Uri.parse(value);
-        String host = uri.getHost();
         String path = uri.getPath();
 
-        boolean valid =
-                "https".equalsIgnoreCase(uri.getScheme())
-                        && host != null
-                        && host.equalsIgnoreCase("docs.google.com")
-                        && path != null
-                        && path.startsWith("/document/d/");
-
-        if (valid) {
+        if (validGoogleDocument(value)) {
             saveDocumentUrl(value);
             addLog("INFO", "Ссылка была сохранена");
         } else {
@@ -1461,7 +1461,9 @@ public class MainActivity extends AppCompatActivity {
                 runOnUiThread(() ->
                         extractUrlConfigs(text.toString()));
 
-// Сравниваем конфигурации отдельно по номерам устройств
+                List<String> links = extractLinks(text.toString());
+                saveConfigs(links);
+
                 runOnUiThread(() ->
                         compareAndSaveDeviceConfigs(deviceConfigs, true));
 
@@ -1478,7 +1480,17 @@ public class MainActivity extends AppCompatActivity {
             }
         });
     }
+    private void saveConfigs(List<String> configs) {
+        JSONArray array = new JSONArray();
 
+        for (String config : configs) {
+            array.put(config);
+        }
+
+        preferences.edit()
+                .putString(KEY_CONFIGS_JSON, array.toString())
+                .apply();
+    }
     private void sendToGoogle(String text, TextView target){
         String urls = preferences.getString(KEY_SUPPORT_URL, "");
         if (urls.isEmpty()) {
@@ -1490,17 +1502,9 @@ public class MainActivity extends AppCompatActivity {
         }
 
         Uri uri = Uri.parse(urls);
-        String host = uri.getHost();
         String path = uri.getPath();
 
-        boolean valid =
-                "https".equalsIgnoreCase(uri.getScheme())
-                        && host != null
-                        && host.equalsIgnoreCase("docs.google.com")
-                        && path != null
-                        && path.startsWith("/document/d/");
-
-        if(!valid) {
+        if(!validGoogleDocument(urls)) {
             addLog("WARNING", "Ссылка Google Docs имеет неверный формат.");
         }
         String[] parts = path.split("/");
@@ -1634,17 +1638,9 @@ public class MainActivity extends AppCompatActivity {
         }
 
         Uri uri = Uri.parse(urls);
-        String host = uri.getHost();
         String path = uri.getPath();
 
-        boolean valid =
-                "https".equalsIgnoreCase(uri.getScheme())
-                        && host != null
-                        && host.equalsIgnoreCase("docs.google.com")
-                        && path != null
-                        && path.startsWith("/document/d/");
-
-        if(!valid) {
+        if(!validGoogleDocument(urls)) {
             addLog("WARNING", "Ссылка Google Docs имеет неверный формат.");
         }
         String[] parts = path.split("/");
@@ -1920,7 +1916,7 @@ public class MainActivity extends AppCompatActivity {
         while (matcher.find()) {
             String link = matcher.group().trim();
 
-            if (!link.isEmpty()) {
+            if (!link.isEmpty() && !validGoogleDocument(link)) {
                 links.add(link);
             }
         }
